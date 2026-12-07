@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rekap SPL Lembur</title>
+<style>
+:root{--bg:#eef1f4;--fg:#1b2430;--card:#fff;--bd:#cfd6df;--ac:#0f5c8a;--mu:#667085;--ok:#18794e;--bad:#b42318}
+@media(prefers-color-scheme:dark){:root{--bg:#12171d;--fg:#e4e8ed;--card:#1b222b;--bd:#35404d;--ac:#6bb4e0;--mu:#97a2b1;--ok:#4cc38a;--bad:#f1796e}}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+header{background:var(--ac);color:#fff;padding:14px 22px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;font-weight:650;flex:1}
+@media(prefers-color-scheme:dark){header{color:#0b1218}}
+nav{display:flex;gap:4px;padding:10px 22px 0;border-bottom:1px solid var(--bd)}
+nav button{border:0;background:none;color:var(--mu);padding:9px 14px;font:inherit;cursor:pointer;border-bottom:3px solid transparent}
+nav button.on{color:var(--fg);border-color:var(--ac);font-weight:600}
+main{padding:18px 22px;max-width:1150px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:6px;padding:14px;margin-bottom:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mu)}
+input,select,textarea{font:inherit;padding:7px 9px;border:1px solid var(--bd);border-radius:4px;background:var(--card);color:var(--fg)}
+button.b{font:inherit;padding:7px 12px;border-radius:4px;border:1px solid var(--ac);background:var(--ac);color:#fff;cursor:pointer}
+@media(prefers-color-scheme:dark){button.b{color:#0b1218}}
+button.g{background:none;color:var(--ac)}button.d{background:none;color:var(--bad);border-color:var(--bd)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--bd);vertical-align:middle}
+th{font-size:12px;color:var(--mu);font-weight:600}
+.tag{font-size:12px;padding:1px 7px;border-radius:9px;border:1px solid var(--bd)}
+.ok{color:var(--ok);border-color:var(--ok)}.no{color:var(--bad);border-color:var(--bad)}
+.mu{color:var(--mu)}.sum{display:flex;gap:18px;flex-wrap:wrap;margin:6px 0 10px}
+.sum b{font-size:15px}
+.chk{max-height:180px;overflow:auto;border:1px solid var(--bd);border-radius:4px;padding:6px 10px;min-width:280px}
+.chk label{flex-direction:row;gap:7px;color:var(--fg);font-size:13px;align-items:center}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;overflow:auto;padding:20px;z-index:5}
+.modal.on{display:block}
+.mbox{background:var(--card);margin:0 auto;border-radius:6px;padding:14px;width:fit-content;max-width:100%}
+.mbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.pv{overflow:auto;border:1px solid var(--bd)}
+/* lembar kertas selalu putih */
+.sheet{width:210mm;min-height:297mm;background:#fff;color:#000;padding:22mm 24mm;font:11pt/1.5 Calibri,"Segoe UI",Arial,sans-serif;position:relative}
+.sheet h2{text-align:center;font-size:13pt;margin:20mm 0 2mm}
+.sheet .no{text-align:center;font-weight:600;margin-bottom:12mm}
+.sheet table{width:auto;margin:2mm 0 5mm}
+.sheet td{border:0;padding:1px 0;vertical-align:bottom}
+.sheet td:first-child{width:36mm;font-weight:600}
+.sheet td.v{border-bottom:1px dotted #000;min-width:90mm;padding-left:3mm}
+.sheet p{margin:0 0 2mm}
+.sheet .alasan{border-bottom:1px dotted #000;min-height:7mm;margin-bottom:2mm}
+.sheet .ttd{display:flex;justify-content:space-between;margin-top:22mm;text-align:center}
+.sheet .ttd div{width:60mm}
+.sheet .box{height:26mm;display:flex;align-items:center;justify-content:center}
+.sheet .box img{max-height:24mm;max-width:55mm}
+.sheet .nm{border-bottom:1px dotted #000;margin-top:2mm}
+#pa{display:none}
+canvas{border:1px dashed var(--bd);background:#fff;touch-action:none;cursor:crosshair;max-width:100%}
+@media print{body>*:not(#pa){display:none!important}#pa{display:block}.sheet{page-break-after:always;padding:22mm 24mm}@page{size:A4;margin:0}}
+</style></head><body>
+<header><h1>Rekap SPL Lembur</h1><span id="who"></span>
+<button class="b g adm" style="color:inherit;border-color:currentColor" onclick="backup()">Simpan cadangan</button>
+<button class="b g adm" style="color:inherit;border-color:currentColor" onclick="$('#imp').click()">Pulihkan cadangan</button>
+<input id="imp" type="file" accept=".json" hidden onchange="restore(this)"></header>
+<nav id="nav"></nav><div id="fs"></div><main id="main"></main>
+<div class="modal" id="mod"><div class="mbox" id="mbox"></div></div>
+<div id="pa"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let D={members:[],approvers:[],spls:[],seq:0},S=JSON.parse(JSON.stringify(D)),V=-1,net='',Q=Promise.resolve();
+const C=['members','approvers','spls'];
+const SB_URL='https://abxtnuuxditjsgnnpaih.supabase.co',SB_KEY='sb_publishable_2aSutsOGtIBluZFSfmwTsw_tmhF0qfu';
+const SB_OK=!SB_URL.startsWith('ISI_');
+let U=null,AUTH=null;try{U=JSON.parse(localStorage.getItem('spl_user')||'null');AUTH=JSON.parse(localStorage.getItem('spl_auth')||'null')}catch(e){}
+function setAuth(j){AUTH={access:j.access_token,refresh:j.refresh_token,exp:Math.floor(Date.now()/1000)+j.expires_in};localStorage.setItem('spl_auth',JSON.stringify(AUTH))}
+async function tok(){if(!AUTH)return null;if(AUTH.exp-60>Date.now()/1000)return AUTH.access;
+ const r=await fetch(SB_URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:SB_KEY,'content-type':'application/json'},body:JSON.stringify({refresh_token:AUTH.refresh})});
+ if(!r.ok){logout(true);throw new Error('sesi habis')}setAuth(await r.json());return AUTH.access}
+async function sb(path,o={}){const tk=await tok();const r=await fetch(SB_URL+'/rest/v1/'+path,{method:o.m||'GET',headers:Object.assign({apikey:SB_KEY,'content-type':'application/json'},tk?{Authorization:'Bearer '+tk}:{},o.h||{}),body:o.b?JSON.stringify(o.b):undefined});
+ if(r.status==409)return{conflict:true};if(!r.ok)throw new Error('http '+r.status);const t=await r.text();return t?JSON.parse(t):[]}
+async function load(){const m=await sb('meta?select=v&id=eq.1');const s={members:[],approvers:[],spls:[],v:m[0].v,seq:0};
+ for(let o=0;;o+=1000){const rows=await sb('rec?select=coll,id,d&order=coll,id&limit=1000&offset='+o);rows.forEach(x=>s[x.coll].push(x.d));if(rows.length<1000)break}return s}
+const take=s=>{S=JSON.parse(JSON.stringify(s));D=JSON.parse(JSON.stringify(s));V=s.v};
+const busyUI=()=>$('#mod').classList.contains('on')||tab=='buat'||/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName||'');
+function diff(){const ops=[];C.forEach(c=>{const old=new Map(S[c].map(r=>[r.id,JSON.stringify(r)]));D[c].forEach(r=>{if(old.get(r.id)!==JSON.stringify(r))ops.push({c,t:'set',r});old.delete(r.id)});old.forEach((_,id)=>ops.push({c,t:'del',id}))});return ops}
+async function push(){const ops=diff();if(!ops.length)return;if(!SB_OK){net='cfg';return fsUI()}let skipped=0;
+ try{for(const o of ops){const r=o.t=='del'?await sb('rec?coll=eq.'+o.c+'&id=eq.'+encodeURIComponent(o.id),{m:'DELETE',h:{Prefer:'return=minimal'}}):await sb('rec?on_conflict=coll,id',{m:'POST',h:{Prefer:'resolution=merge-duplicates,return=minimal'},b:{coll:o.c,id:o.r.id,d:o.r}});if(r&&r.conflict)skipped++}
+ take(await load());net='ok';if(skipped)alert(skipped+' SPL dilewati: pekerja itu sudah punya SPL di tanggal yang sama (dibuat orang lain).');if(!busyUI())render()}catch(e){net='err'}fsUI()}
+async function poll(){if(!SB_OK){net='cfg';return}if(diff().length)return push();try{const m=await sb('meta?select=v&id=eq.1');if(m[0].v!==V){take(await load());net='ok';return true}net='ok'}catch(e){net='err'}}
+const save=()=>{Q=Q.then(push)};
+const uid=()=>Math.random().toString(36).slice(2,9);
+const tabs=[['rekap','Rekap lembur'],['buat','Buat SPL'],['anggota','Database anggota'],['atasan','Database atasan']];
+let tab='rekap',F={q:'',m:''};
+const fd=d=>{if(!d)return'';const[y,m,t]=d.split('-');return`${+t}-${+m}-${y}`};
+const hari=d=>new Date(d+'T00:00:00').toLocaleDateString('id-ID',{weekday:'long'});
+const jam=(a,b)=>{if(!a||!b)return 0;let[h1,m1]=a.split(':'),[h2,m2]=b.split(':');let x=(+h2*60+ +m2)-(+h1*60+ +m1);if(x<0)x+=1440;return x/60};
+const fj=h=>String(+h.toFixed(2)).replace('.',',')+' jam';
+const rom=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
+const mem=id=>D.members.find(x=>x.id==id)||{},app=id=>D.approvers.find(x=>x.id==id)||{};
+function nav(){$('#nav').innerHTML=(U&&U.k=='worker'?[['saya','SPL saya']]:tabs).map(t=>`<button class="${t[0]==tab?'on':''}" onclick="tab='${t[0]}';render()">${t[1]}</button>`).join('')}
+function render(){
+ if(U&&U.k=='admin'&&!AUTH)U=null;
+ if(U&&V>=0&&!(U.k=='admin'?app(U.id):mem(U.id)).id){U=null;localStorage.removeItem('spl_user')}
+ hdr();fsUI();
+ if(!U){$('#nav').innerHTML='';$('#main').innerHTML=V<0?'<p class="mu">Memuat data…</p>':vLogin();return}
+ if(U.k=='worker')tab='saya';else if(tab=='saya')tab='rekap';
+ nav();$('#main').innerHTML={rekap:vRekap,buat:vBuat,anggota:vAnggota,atasan:vAtasan,saya:vSaya}[tab]()}
+function hdr(){const adm=U&&U.k=='admin';document.querySelectorAll('.adm').forEach(e=>e.style.display=adm?'':'none');
+ $('#who').innerHTML=U?esc((adm?app(U.id):mem(U.id)).nama||'')+' <button class="b g" style="color:inherit;border-color:currentColor" onclick="logout()">Keluar</button>':''}
+
+/* ---------- LEMBAR ---------- */
+function sheet(s){
+ const m=mem(s.mid),a=app(s.aid),y=s.tgl.slice(0,4),bl=+s.tgl.slice(5,7);
+ const no=`${String(s.no).padStart(3,'0')}/SPL/UAV/${rom[bl-1]}/${y}`;
+ const r=(k,v)=>`<tr><td>${k}</td><td>:</td><td class="v">${esc(v)}</td></tr>`;
+ const sg=(on,o)=>on&&o.sign?`<img src="${o.sign}">`:'';
+ return`<div class="sheet"><h2>SURAT PERINTAH LEMBUR</h2><div class="no">Nomor : ${no}</div>
+ <p>Yang bertanda tangan di bawah ini:</p><table>${r('Nama',a.nama)}${r('Jabatan',a.jabatan)}${r('Departemen',a.dept)}</table>
+ <p><b>Dengan ini memberikan perintah lembur kepada:</b></p><table>${r('Nama',m.nama)}${r('NIK',m.nik)}${r('Jabatan',m.jabatan)}${r('Departemen',m.dept)}</table>
+ <p><b>Untuk melaksanakan pekerjaan lembur pada:</b></p><table>${r('Hari / Tanggal',hari(s.tgl)+', '+fd(s.tgl))}${r('Waktu',s.mulai+' - '+s.selesai)}${r('Jumlah Jam',fj(jam(s.mulai,s.selesai)))}${r('Lokasi Kerja',s.lokasi)}</table>
+ <p><b>Alasan / Keperluan Lembur:</b></p><div class="alasan">${esc(s.alasan)}</div><div class="alasan"></div>
+ <p style="margin-top:6mm">Demikian surat perintah lembur ini dibuat untuk dilaksanakan sebagaimana mestinya. Segala hak yang timbul atas pelaksanaan lembur akan diberikan sesuai dengan ketentuan perusahaan dan peraturan perundang-undangan yang berlaku.</p>
+ <div style="text-align:right;margin-top:14mm;padding-right:12mm">Kolaka, ${fd(s.tgl)}</div>
+ <div class="ttd"><div>Atasan Langsung<div class="box">${sg(s.sa,a)}</div><div class="nm">${esc(a.nama)}</div></div>
+ <div>Pekerja,<div class="box">${sg(s.sw,m)}</div><div class="nm">${esc(m.nama)}</div></div></div></div>`}
+
+/* ---------- REKAP ---------- */
+function filtered(){return D.spls.filter(s=>(!F.m||s.tgl.startsWith(F.m))&&(!F.q||mem(s.mid).nama?.toLowerCase().includes(F.q.toLowerCase()))).sort((a,b)=>b.tgl.localeCompare(a.tgl)||b.no-a.no)}
+function vRekap(){
+ const L=filtered(),tot={};L.forEach(s=>{const n=mem(s.mid).nama||'?';tot[n]=(tot[n]||0)+jam(s.mulai,s.selesai)});
+ const all=Object.values(tot).reduce((a,b)=>a+b,0);
+ return`<div class="card"><div class="row"><label>Bulan<input type="month" value="${F.m}" onchange="F.m=this.value;render()"></label>
+ <label>Cari nama<input value="${esc(F.q)}" oninput="F.q=this.value;clearTimeout(window.t);window.t=setTimeout(()=>{render();const i=$('#main input[type=text],#main input:not([type])');i&&(i.focus(),i.setSelectionRange(99,99))},300)"></label>
+ <button class="b" onclick="printSel()">Cetak PDF terpilih</button>
+ <button class="b g" onclick="csv()">Ekspor CSV</button></div></div>
+ <div class="sum"><span>Jumlah SPL: <b>${L.length}</b></span><span>Total jam: <b>${fj(all)}</b></span>
+ ${Object.entries(tot).map(([n,h])=>`<span class="mu">${esc(n)}: ${fj(h)}</span>`).join('')}</div>
+ <div class="card" style="overflow:auto;padding:4px 8px">${L.length?`<table><tr><th><input type="checkbox" onclick="document.querySelectorAll('.sel').forEach(c=>c.checked=this.checked)"></th><th>No</th><th>Tanggal</th><th>Nama</th><th>Waktu</th><th>Jam</th><th>Lokasi</th><th>Atasan</th><th>TTD</th><th></th></tr>
+ ${L.map(s=>`<tr><td><input type="checkbox" class="sel" value="${s.id}"></td><td>${String(s.no).padStart(3,'0')}</td><td>${fd(s.tgl)}</td><td>${esc(mem(s.mid).nama)}</td><td>${s.mulai}-${s.selesai}</td><td>${fj(jam(s.mulai,s.selesai))}</td><td>${esc(s.lokasi)}</td><td>${esc(app(s.aid).nama)}</td>
+ <td><span class="tag ${s.sa?'ok':'no'}">Atasan</span> <span class="tag ${s.sw?'ok':'no'}">Pekerja</span></td>
+ <td style="white-space:nowrap"><button class="b g" onclick="preview('${s.id}')">Preview</button> <button class="b d" onclick="delSpl('${s.id}')">Hapus</button></td></tr>`).join('')}</table>`:'<p class="mu" style="padding:10px">Belum ada SPL. Buat di tab “Buat SPL”.</p>'}</div>`}
+function printSel(){const ids=[...document.querySelectorAll('.sel:checked')].map(c=>c.value);const L=ids.length?ids.map(i=>D.spls.find(s=>s.id==i)):filtered().reverse();if(!L.length)return alert('Tidak ada SPL.');printList(L)}
+function printList(L){$('#pa').innerHTML=L.map(sheet).join('');setTimeout(()=>window.print(),100)}
+function delSpl(id){if(confirm('Hapus SPL ini?')){D.spls=D.spls.filter(s=>s.id!=id);save();render()}}
+function csv(){const L=filtered().reverse();const rows=[['No','Tanggal','Nama','NIK','Mulai','Selesai','Jam','Lokasi','Alasan','Atasan']].concat(L.map(s=>[s.no,s.tgl,mem(s.mid).nama,mem(s.mid).nik,s.mulai,s.selesai,jam(s.mulai,s.selesai),s.lokasi,s.alasan,app(s.aid).nama]));
+ dl('rekap-lembur.csv','\ufeff'+rows.map(r=>r.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv')}
+function dl(n,t,ty){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:ty}));a.download=n;a.click()}
+
+/* ---------- PREVIEW ---------- */
+function preview(id){const s=D.spls.find(x=>x.id==id),m=mem(s.mid),a=app(s.aid),adm=U.k=='admin';
+ const lb='<label style="flex-direction:row;align-items:center;gap:6px;color:inherit">';let ctl;
+ if(adm){const me=U.id==s.aid;
+  ctl=`${lb}<input type="checkbox" ${s.sa?'checked':''} ${me?'':'disabled'} onchange="tg('${id}','sa',this.checked)">TTD atasan (${esc(a.nama)})${me?'':' <span class="mu">hanya oleh yang bersangkutan</span>'}</label>${lb}<input type="checkbox" ${s.sw?'checked':''} onchange="tg('${id}','sw',this.checked)">TTD pekerja (${esc(m.nama)})</label>`}
+ else ctl=s.sw?'<span class="tag ok">Sudah kamu tandatangani</span>':`<button class="b" onclick="signMine('${id}')">Tanda tangani SPL ini</button>`;
+ $('#mbox').innerHTML=`<div class="mbar">${ctl}<span style="flex:1"></span><button class="b" onclick="printList([D.spls.find(x=>x.id=='${id}')])">Cetak PDF</button><button class="b g" onclick="closeM()">Tutup</button></div><div class="pv">${sheet(s)}</div>`;
+ $('#mod').classList.add('on')}
+function tg(id,k,v){const s=D.spls.find(x=>x.id==id);if(k=='sa'&&U.id!=s.aid)return;const o=k=='sa'?app(s.aid):mem(s.mid);if(v&&!o.sign){alert('TTD '+o.nama+' belum ada di database. Tambahkan dulu lewat tombol Atur TTD.');preview(id);return}s[k]=v;save();preview(id)}
+async function signMine(id){const s=D.spls.find(x=>x.id==id);if(!s||s.mid!=U.id)return;
+ if(!mem(U.id).sign){window.afterSign=id;alert('Kamu belum punya TTD tersimpan. Buat dulu, setelah itu SPL ini langsung bisa ditandatangani.');return signM('members',U.id)}
+ try{await sb('rpc/sign_pekerja',{m:'POST',b:{p_id:id}});take(await load());preview(id)}catch(e){alert('Gagal menandatangani. Coba lagi.')}}
+function closeM(){$('#mod').classList.remove('on');render()}
+
+/* ---------- BUAT SPL ---------- */
+function vBuat(){
+ if(!D.members.length||!D.approvers.length)return`<div class="card">Isi dulu <b>database anggota</b> dan <b>database atasan</b>.</div>`;
+ const today=new Date().toISOString().slice(0,10);
+ return`<div class="card"><div class="row">
+ <label>Tanggal<input type="date" id="b_tgl" value="${today}"></label>
+ <label>Mulai<input type="time" id="b_m" value="16:00"></label>
+ <label>Selesai<input type="time" id="b_s" value="18:30"></label>
+ <label>Lokasi<input id="b_lok" placeholder="mis. Almelc"></label>
+ <label>Atasan langsung<select id="b_a">${D.approvers.map(a=>`<option value="${a.id}" ${a.id==U.id?'selected':''}>${esc(a.nama)}</option>`).join('')}</select></label></div>
+ <div class="row" style="margin-top:10px"><label style="flex:1;min-width:260px">Alasan / keperluan<input id="b_al" placeholder="mis. Training refresh SIP"></label></div>
+ <p class="mu" style="margin:12px 0 4px">Pilih pekerja. Tiap orang mendapat satu lembar SPL.</p>
+ <div class="chk">${D.members.map(m=>`<label><input type="checkbox" class="bm" value="${m.id}">${esc(m.nama)} <span class="mu">${esc(m.nik)}</span></label>`).join('')}</div>
+ <p class="mu" style="margin:10px 0 0">TTD atasan dibubuhkan oleh atasan yang bersangkutan (otomatis jika kamu sendiri atasannya). Pekerja menandatangani sendiri lewat menu “SPL saya”.</p>
+ <div style="margin-top:10px"><button class="b" onclick="addSpl()">Simpan SPL</button></div></div>`}
+function addSpl(){
+ const ids=[...document.querySelectorAll('.bm:checked')].map(c=>c.value),g=i=>$('#'+i).value;
+ if(!ids.length)return alert('Pilih minimal satu pekerja.');if(!g('b_tgl')||!g('b_lok')||!g('b_al'))return alert('Tanggal, lokasi, dan alasan wajib diisi.');
+ const a=app(g('b_a'));let dup=[];
+ ids.forEach(mid=>{if(D.spls.some(s=>s.mid==mid&&s.tgl==g('b_tgl'))){dup.push(mem(mid).nama);return}
+  D.spls.push({id:uid(),no:0,mid,aid:g('b_a'),tgl:g('b_tgl'),mulai:g('b_m'),selesai:g('b_s'),lokasi:g('b_lok'),alasan:g('b_al'),sa:U.id==a.id&&!!a.sign,sw:false})});
+ save();if(dup.length)alert('Dilewati (sudah ada SPL di tanggal itu): '+dup.join(', '));tab='rekap';render()}
+
+/* ---------- DATABASE ---------- */
+function vAnggota(){return`<div class="card"><div class="row"><label>Nama<input id="n"></label><label>NIK<input id="k"></label><label>Jabatan<input id="j" value="Driver"></label><label>Departemen<input id="d" value="UAV"></label><button class="b" onclick="addP('members')">Tambah</button></div>
+ <details style="margin-top:10px"><summary class="mu">Impor banyak anggota sekaligus</summary><p class="mu">Satu baris per orang: <code>Nama;NIK;Jabatan;Departemen</code> (jabatan dan departemen boleh dikosongkan).</p><textarea id="bulk" rows="5" style="width:100%"></textarea><button class="b g" onclick="bulk()">Impor</button></details></div>${tbl('members')}`}
+function vAtasan(){return`<div class="card"><p class="mu" style="margin-top:0">Atasan masuk dengan password. Akun login dibuat di Supabase (Authentication, Users) memakai email yang sama dengan yang diisi di sini.</p><div class="row"><label>Nama<input id="n"></label><label>Email login<input id="e" placeholder="nama@spl.local"></label><label>Jabatan<input id="j" value="Senior Surveyor"></label><label>Departemen<input id="d" value="UAV Control"></label><button class="b" onclick="addP('approvers')">Tambah</button></div></div>${tbl('approvers')}`}
+function tbl(k){const isM=k=='members';return`<div class="card" style="overflow:auto;padding:4px 8px"><table><tr><th>Nama</th>${isM?'<th>NIK</th>':''}<th>Jabatan</th><th>Departemen</th><th>TTD</th><th></th></tr>
+ ${D[k].map(p=>`<tr><td>${esc(p.nama)}</td>${isM?`<td>${esc(p.nik)}</td>`:''}<td>${esc(p.jabatan)}</td><td>${esc(p.dept)}</td><td>${p.sign?`<img src="${p.sign}" style="height:28px;background:#fff;border:1px solid var(--bd)">`:'<span class="tag no">belum ada</span>'}</td>
+ <td style="white-space:nowrap"><button class="b g" onclick="signM('${k}','${p.id}')">Atur TTD</button> <button class="b d" onclick="delP('${k}','${p.id}')">Hapus</button></td></tr>`).join('')||'<tr><td class="mu">Belum ada data.</td></tr>'}</table></div>`}
+function addP(k){const n=$('#n').value.trim();if(!n)return alert('Nama wajib diisi.');D[k].push({id:uid(),nama:n,nik:k=='members'?$('#k').value.trim():'',jabatan:$('#j').value.trim(),dept:$('#d').value.trim(),sign:'',email:k=='approvers'?$('#e').value.trim():''});save();render()}
+function bulk(){$('#bulk').value.split('\n').map(l=>l.split(/[;\t]/).map(x=>x.trim())).filter(r=>r[0]).forEach(r=>D.members.push({id:uid(),nama:r[0],nik:r[1]||'',jabatan:r[2]||'Driver',dept:r[3]||'UAV',sign:''}));save();render()}
+function delP(k,id){const used=D.spls.some(s=>(k=='members'?s.mid:s.aid)==id);if(used&&!confirm('Data ini dipakai di SPL yang sudah ada; lembarnya akan kehilangan nama. Tetap hapus?'))return;if(!used&&!confirm('Hapus data ini?'))return;D[k]=D[k].filter(p=>p.id!=id);save();render()}
+
+/* ---------- TTD ---------- */
+function signM(k,id){const p=D[k].find(x=>x.id==id);
+ $('#mbox').innerHTML=`<div class="mbar"><b>TTD: ${esc(p.nama)}</b></div><canvas id="cv" width="460" height="180"></canvas>
+ <div class="mbar" style="margin-top:8px"><button class="b g" onclick="cl()">Hapus coretan</button><label style="color:inherit">atau unggah gambar TTD<input type="file" accept="image/*" onchange="upl(this)"></label></div>
+ <div class="mbar"><button class="b" onclick="saveSign('${k}','${id}')">Simpan TTD</button>${p.sign&&U.k=='admin'?`<button class="b d" onclick="D['${k}'].find(x=>x.id=='${id}').sign='';save();closeM()">Hapus TTD tersimpan</button>`:''}<button class="b g" onclick="closeM()">Batal</button></div>`;
+ $('#mod').classList.add('on');const c=$('#cv'),x=c.getContext('2d');x.lineWidth=2.2;x.lineCap='round';x.strokeStyle='#000';let dr=false;
+ if(p.sign){const i=new Image();i.onload=()=>x.drawImage(i,0,0,c.width,c.height);i.src=p.sign}
+ const pt=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]};
+ c.onpointerdown=e=>{dr=true;c.setPointerCapture(e.pointerId);x.beginPath();x.moveTo(...pt(e))};
+ c.onpointermove=e=>{if(dr){x.lineTo(...pt(e));x.stroke()}};c.onpointerup=()=>dr=false}
+function cl(){const c=$('#cv');c.getContext('2d').clearRect(0,0,c.width,c.height)}
+function upl(i){const f=i.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=$('#cv'),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);const k=Math.min(c.width/im.width,c.height/im.height);x.drawImage(im,(c.width-im.width*k)/2,(c.height-im.height*k)/2,im.width*k,im.height*k)};im.src=r.result};r.readAsDataURL(f)}
+async function saveSign(k,id){const c=$('#cv'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let any=false;for(let i=3;i<d.length;i+=4)if(d[i]){any=true;break}
+ if(!any)return alert('Kanvas masih kosong.');const url=c.toDataURL('image/png');
+ if(U.k=='worker'){try{await sb('rpc/set_member_sign',{m:'POST',b:{p_id:id,p_sign:url}});take(await load());const n=window.afterSign;window.afterSign=null;closeM();if(n)preview(n)}catch(e){alert('Gagal menyimpan TTD.')}return}
+ D[k].find(x=>x.id==id).sign=url;save();closeM()}
+
+/* ---------- MASUK ---------- */
+function vLogin(){return`<div class="card" style="max-width:420px;margin:40px auto"><h2 style="margin:0 0 12px;font-size:17px">Masuk sebagai</h2>
+ <label>Nama<select id="l_n" onchange="lchg()"><option value="">Pilih nama…</option>
+ <optgroup label="Atasan (pakai password)">${D.approvers.map(a=>`<option value="a:${a.id}">${esc(a.nama)}</option>`).join('')}</optgroup>
+ <optgroup label="Pekerja">${[...D.members].sort((a,b)=>a.nama.localeCompare(b.nama)).map(m=>`<option value="m:${m.id}">${esc(m.nama)}</option>`).join('')}</optgroup></select></label>
+ <label id="l_pw" style="display:none;margin-top:10px">Password<input type="password" id="l_p" onkeydown="if(event.key=='Enter')login()"></label>
+ <div style="margin-top:12px"><button class="b" onclick="login()">Masuk</button></div></div>`}
+function lchg(){$('#l_pw').style.display=$('#l_n').value.startsWith('a:')?'flex':'none'}
+async function login(){const v=$('#l_n').value;if(!v)return alert('Pilih nama dulu.');const[k,id]=v.split(':');
+ if(k=='m'){AUTH=null;localStorage.removeItem('spl_auth');U={k:'worker',id};localStorage.setItem('spl_user',JSON.stringify(U));return render()}
+ const a=app(id);if(!a.email)return alert('Atasan ini belum punya email login di database.');
+ try{const r=await fetch(SB_URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SB_KEY,'content-type':'application/json'},body:JSON.stringify({email:a.email,password:$('#l_p').value})});
+  if(!r.ok)return alert('Password salah, atau akun belum dibuat di Supabase.');setAuth(await r.json());U={k:'admin',id};localStorage.setItem('spl_user',JSON.stringify(U));tab='rekap';render()}catch(e){alert('Tidak bisa terhubung ke internet.')}}
+function logout(exp){AUTH=null;U=null;localStorage.removeItem('spl_auth');localStorage.removeItem('spl_user');if(exp===true)alert('Sesi berakhir. Silakan masuk lagi.');render()}
+
+/* ---------- SPL SAYA (pekerja) ---------- */
+function vSaya(){const L=D.spls.filter(s=>s.mid==U.id).sort((a,b)=>b.tgl.localeCompare(a.tgl));
+ return`<div class="sum"><span>SPL saya: <b>${L.length}</b></span><span>Belum ditandatangani: <b>${L.filter(s=>!s.sw).length}</b></span><span>Total jam: <b>${fj(L.reduce((t,s)=>t+jam(s.mulai,s.selesai),0))}</b></span></div>
+ <div class="card" style="overflow:auto;padding:4px 8px">${L.length?`<table><tr><th>Tanggal</th><th>Waktu</th><th>Jam</th><th>Lokasi</th><th>Atasan</th><th>TTD</th><th></th></tr>
+ ${L.map(s=>`<tr><td>${fd(s.tgl)}</td><td>${s.mulai}-${s.selesai}</td><td>${fj(jam(s.mulai,s.selesai))}</td><td>${esc(s.lokasi)}</td><td>${esc(app(s.aid).nama)}</td><td><span class="tag ${s.sa?'ok':'no'}">Atasan</span> <span class="tag ${s.sw?'ok':'no'}">Saya</span></td><td><button class="b g" onclick="preview('${s.id}')">${s.sw?'Preview':'Preview & TTD'}</button></td></tr>`).join('')}</table>`:'<p class="mu" style="padding:10px">Belum ada SPL untukmu.</p>'}</div>`}
+
+/* ---------- CADANGAN ---------- */
+function backup(){dl('cadangan-spl-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(D),'application/json')}
+function restore(i){const f=i.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const x=JSON.parse(r.result);if(!x.members||!x.spls)throw 0;if(!confirm('Data saat ini akan diganti dengan isi cadangan. Lanjutkan?'))return;D=x;save();render()}catch(e){alert('File cadangan tidak valid.')}};r.readAsText(f);i.value=''}
+/* ---------- SINKRONISASI SERVER ---------- */
+function fsUI(){const el=$('#fs');if(!el)return;
+ el.innerHTML=net=='cfg'?'<div class="card" style="margin:12px 22px 0;border-color:var(--bad)"><b>Aplikasi belum disambungkan ke Supabase.</b> Isi SB_URL dan SB_KEY di bagian atas script pada file index.html.</div>':net=='err'?'<div class="card" style="margin:12px 22px 0;border-color:var(--bad)"><b>Tidak terhubung ke database online.</b> Perubahan yang baru dibuat akan dikirim otomatis begitu server terjangkau lagi. Jangan tutup halaman ini dulu.</div>':net=='ok'?'<div class="mu" style="margin:8px 22px 0;font-size:12px">Terhubung, data tersinkron otomatis</div>':''}
+function tick(){Q=Q.then(async()=>{const ch=await poll();if(ch&&!busyUI())render();else fsUI()})}
+Q=Q.then(async()=>{await poll();render()});setInterval(tick,3000);
+</script></body></html>
