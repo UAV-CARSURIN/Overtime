@@ -87,7 +87,7 @@ async function poll(){if(!SB_OK){net='cfg';return}if(diff().length)return push()
 const save=()=>{Q=Q.then(push)};
 const uid=()=>Math.random().toString(36).slice(2,9);
 const tabs=[['rekap','Rekap lembur'],['buat','Buat SPL'],['anggota','Database anggota'],['atasan','Database atasan']];
-let tab='rekap',F={q:'',m:''};
+let tab='rekap',F={q:'',m:perDefault()};
 const fd=d=>{if(!d)return'';const[y,m,t]=d.split('-');return`${+t}-${+m}-${y}`};
 const hari=d=>new Date(d+'T00:00:00').toLocaleDateString('id-ID',{weekday:'long'});
 const jamKotor=(a,b)=>{if(!a||!b)return 0;let[h1,m1]=a.split(':'),[h2,m2]=b.split(':');let x=(+h2*60+ +m2)-(+h1*60+ +m1);if(x<0)x+=1440;return x/60};
@@ -123,21 +123,31 @@ function sheet(s){
  <div class="ttd"><div>Atasan Langsung<div class="box">${sg(s.sa,a)}</div><div class="nm">${esc(a.nama)}</div></div>
  <div>Pekerja,<div class="box">${sg(s.sw,m)}</div><div class="nm">${esc(m.nama)}</div></div></div></div>`}
 
+/* ---------- PERIODE: tgl 16 bulan sebelumnya s/d tgl 15 (dinamai menurut bulan penutup) ---------- */
+function pad(n){return String(n).padStart(2,'0')}
+function perOf(t){let[y,m,d]=t.split('-').map(Number);if(d>=16){m++;if(m>12){m=1;y++}}return y+'-'+pad(m)}
+function perDefault(){const t=new Date();return perOf(t.getFullYear()+'-'+pad(t.getMonth()+1)+'-'+pad(t.getDate()))}
+function perRange(p){let[y,m]=p.split('-').map(Number),py=y,pm=m-1;if(pm<1){pm=12;py--}return[py+'-'+pad(pm)+'-16',y+'-'+pad(m)+'-15']}
+function inPer(s,p){if(!p)return true;const r=perRange(p);return s.tgl>=r[0]&&s.tgl<=r[1]}
+function perFields(){return`<label>Periode (tgl 16 s/d 15)<input type="month" value="${F.m||perDefault()}" ${F.m?'':'disabled'} onchange="F.m=this.value||perDefault();render()"></label>
+ <label style="flex-direction:row;align-items:center;gap:6px;color:inherit;padding-bottom:8px"><input type="checkbox" ${F.m?'':'checked'} onchange="F.m=this.checked?'':perDefault();render()">Tampilkan semua</label>`}
+function perText(){if(!F.m)return'Semua periode';const r=perRange(F.m);return'Periode '+fd(r[0])+' s/d '+fd(r[1])}
+
 /* ---------- REKAP ---------- */
-function filtered(){return D.spls.filter(s=>(!F.m||s.tgl.startsWith(F.m))&&(!F.q||mem(s.mid).nama?.toLowerCase().includes(F.q.toLowerCase()))).sort((a,b)=>b.tgl.localeCompare(a.tgl)||b.no-a.no)}
+function filtered(){return D.spls.filter(s=>inPer(s,F.m)&&(!F.q||mem(s.mid).nama?.toLowerCase().includes(F.q.toLowerCase()))).sort((a,b)=>b.tgl.localeCompare(a.tgl)||b.no-a.no)}
 function vRekap(){
  const L=filtered(),tot={};L.forEach(s=>{const n=mem(s.mid).nama||'?';tot[n]=(tot[n]||0)+jam(s.mulai,s.selesai)});
  const all=Object.values(tot).reduce((a,b)=>a+b,0);
- return`<div class="card"><div class="row"><label>Bulan<input type="month" value="${F.m}" onchange="F.m=this.value;render()"></label>
+ return`<div class="card"><div class="row">${perFields()}
  <label>Cari nama<input value="${esc(F.q)}" oninput="F.q=this.value;clearTimeout(window.t);window.t=setTimeout(()=>{render();const i=$('#main input[type=text],#main input:not([type])');i&&(i.focus(),i.setSelectionRange(99,99))},300)"></label>
  <button class="b" onclick="printSel()">Cetak PDF terpilih</button>
  <button class="b g" onclick="csv()">Ekspor CSV</button></div></div>
- <div class="sum"><span>Jumlah SPL: <b>${L.length}</b></span><span>Total jam: <b>${fj(all)}</b></span>
+ <div class="sum"><span class="mu">${perText()}</span><span>Jumlah SPL: <b>${L.length}</b></span><span>Total jam: <b>${fj(all)}</b></span>
  ${Object.entries(tot).map(([n,h])=>`<span class="mu">${esc(n)}: ${fj(h)}</span>`).join('')}</div>
  <div class="card" style="overflow:auto;padding:4px 8px">${L.length?`<table><tr><th><input type="checkbox" onclick="document.querySelectorAll('.sel').forEach(c=>c.checked=this.checked)"></th><th>No</th><th>Tanggal</th><th>Nama</th><th>Waktu</th><th>Jam</th><th>Lokasi</th><th>Atasan</th><th>TTD</th><th></th></tr>
  ${L.map(s=>`<tr><td><input type="checkbox" class="sel" value="${s.id}"></td><td>${String(s.no).padStart(3,'0')}</td><td>${fd(s.tgl)}</td><td>${esc(mem(s.mid).nama)}</td><td>${s.mulai}-${s.selesai}</td><td>${fj(jam(s.mulai,s.selesai))}</td><td>${esc(s.lokasi)}</td><td>${esc(app(s.aid).nama)}</td>
  <td><span class="tag ${s.sa?'ok':'no'}">Atasan</span> <span class="tag ${s.sw?'ok':'no'}">Pekerja</span></td>
- <td style="white-space:nowrap"><button class="b g" onclick="preview('${s.id}')">Preview</button> <button class="b d" onclick="delSpl('${s.id}')">Hapus</button></td></tr>`).join('')}</table>`:'<p class="mu" style="padding:10px">Belum ada SPL. Buat di tab “Buat SPL”.</p>'}</div>`}
+ <td style="white-space:nowrap"><button class="b g" onclick="preview('${s.id}')">Preview</button> <button class="b d" onclick="delSpl('${s.id}')">Hapus</button></td></tr>`).join('')}</table>`:'<p class="mu" style="padding:10px">Belum ada SPL pada periode ini. Ganti periode, centang “Tampilkan semua”, atau buat di tab “Buat SPL”.</p>'}</div>`}
 function printSel(){const ids=[...document.querySelectorAll('.sel:checked')].map(c=>c.value);const L=ids.length?ids.map(i=>D.spls.find(s=>s.id==i)):filtered().reverse();if(!L.length)return alert('Tidak ada SPL.');printList(L)}
 function printList(L){$('#pa').innerHTML=L.map(sheet).join('');setTimeout(()=>window.print(),100)}
 function delSpl(id){if(confirm('Hapus SPL ini?')){D.spls=D.spls.filter(s=>s.id!=id);save();render()}}
@@ -180,7 +190,7 @@ function addSpl(){
  const a=app(g('b_a'));let dup=[];
  ids.forEach(mid=>{if(D.spls.some(s=>s.mid==mid&&s.tgl==g('b_tgl'))){dup.push(mem(mid).nama);return}
   D.spls.push({id:uid(),no:0,mid,aid:g('b_a'),tgl:g('b_tgl'),mulai:g('b_m'),selesai:g('b_s'),lokasi:g('b_lok'),alasan:g('b_al'),sa:U.id==a.id&&!!a.sign,sw:false})});
- save();if(dup.length)alert('Dilewati (sudah ada SPL di tanggal itu): '+dup.join(', '));tab='rekap';render()}
+ save();if(dup.length)alert('Dilewati (sudah ada SPL di tanggal itu): '+dup.join(', '));F.m=perOf(g('b_tgl'));tab='rekap';render()}
 
 /* ---------- DATABASE ---------- */
 function vAnggota(){return`<div class="card"><div class="row"><label>Nama<input id="n"></label><label>NIK<input id="k"></label><label>Jabatan<input id="j" value="Driver"></label><label>Departemen<input id="d" value="UAV"></label><button class="b" onclick="addP('members')">Tambah</button></div>
@@ -226,10 +236,10 @@ async function login(){const v=$('#l_n').value;if(!v)return alert('Pilih nama du
 function logout(exp){AUTH=null;U=null;localStorage.removeItem('spl_auth');localStorage.removeItem('spl_user');if(exp===true)alert('Sesi berakhir. Silakan masuk lagi.');render()}
 
 /* ---------- SPL SAYA (pekerja) ---------- */
-function vSaya(){const L=D.spls.filter(s=>s.mid==U.id).sort((a,b)=>b.tgl.localeCompare(a.tgl));
- return`<div class="sum"><span>SPL saya: <b>${L.length}</b></span><span>Belum ditandatangani: <b>${L.filter(s=>!s.sw).length}</b></span><span>Total jam: <b>${fj(L.reduce((t,s)=>t+jam(s.mulai,s.selesai),0))}</b></span></div>
+function vSaya(){const L=D.spls.filter(s=>s.mid==U.id&&inPer(s,F.m)).sort((a,b)=>b.tgl.localeCompare(a.tgl));
+ return`<div class="card"><div class="row">${perFields()}</div></div><div class="sum"><span class="mu">${perText()}</span><span>SPL saya: <b>${L.length}</b></span><span>Belum ditandatangani: <b>${L.filter(s=>!s.sw).length}</b></span><span>Total jam: <b>${fj(L.reduce((t,s)=>t+jam(s.mulai,s.selesai),0))}</b></span></div>
  <div class="card" style="overflow:auto;padding:4px 8px">${L.length?`<table><tr><th>Tanggal</th><th>Waktu</th><th>Jam</th><th>Lokasi</th><th>Atasan</th><th>TTD</th><th></th></tr>
- ${L.map(s=>`<tr><td>${fd(s.tgl)}</td><td>${s.mulai}-${s.selesai}</td><td>${fj(jam(s.mulai,s.selesai))}</td><td>${esc(s.lokasi)}</td><td>${esc(app(s.aid).nama)}</td><td><span class="tag ${s.sa?'ok':'no'}">Atasan</span> <span class="tag ${s.sw?'ok':'no'}">Saya</span></td><td><button class="b g" onclick="preview('${s.id}')">${s.sw?'Preview':'Preview & TTD'}</button></td></tr>`).join('')}</table>`:'<p class="mu" style="padding:10px">Belum ada SPL untukmu.</p>'}</div>`}
+ ${L.map(s=>`<tr><td>${fd(s.tgl)}</td><td>${s.mulai}-${s.selesai}</td><td>${fj(jam(s.mulai,s.selesai))}</td><td>${esc(s.lokasi)}</td><td>${esc(app(s.aid).nama)}</td><td><span class="tag ${s.sa?'ok':'no'}">Atasan</span> <span class="tag ${s.sw?'ok':'no'}">Saya</span></td><td><button class="b g" onclick="preview('${s.id}')">${s.sw?'Preview':'Preview & TTD'}</button></td></tr>`).join('')}</table>`:'<p class="mu" style="padding:10px">Belum ada SPL untukmu pada periode ini.</p>'}</div>`}
 
 /* ---------- GANTI PASSWORD (atasan) ---------- */
 function pwModal(){$('#mbox').innerHTML=`<div class="mbar"><b>Ganti password</b></div>
