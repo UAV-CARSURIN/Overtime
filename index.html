@@ -90,7 +90,9 @@ const tabs=[['rekap','Rekap lembur'],['buat','Buat SPL'],['anggota','Database an
 let tab='rekap',F={q:'',m:''};
 const fd=d=>{if(!d)return'';const[y,m,t]=d.split('-');return`${+t}-${+m}-${y}`};
 const hari=d=>new Date(d+'T00:00:00').toLocaleDateString('id-ID',{weekday:'long'});
-const jam=(a,b)=>{if(!a||!b)return 0;let[h1,m1]=a.split(':'),[h2,m2]=b.split(':');let x=(+h2*60+ +m2)-(+h1*60+ +m1);if(x<0)x+=1440;return x/60};
+const jamKotor=(a,b)=>{if(!a||!b)return 0;let[h1,m1]=a.split(':'),[h2,m2]=b.split(':');let x=(+h2*60+ +m2)-(+h1*60+ +m1);if(x<0)x+=1440;return x/60};
+// Lebih dari 5 jam: dikurangi 1 jam istirahat, tapi tidak kurang dari 5 jam (5,5 dan 6 jam jadi 5 jam; 6,5 jam jadi 5,5 jam)
+const jam=(a,b)=>{const r=jamKotor(a,b);return r>5?Math.max(5,r-1):r};
 const fj=h=>String(+h.toFixed(2)).replace('.',',')+' jam';
 const rom=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
 const mem=id=>D.members.find(x=>x.id==id)||{},app=id=>D.approvers.find(x=>x.id==id)||{};
@@ -114,7 +116,7 @@ function sheet(s){
  return`<div class="sheet"><h2>SURAT PERINTAH LEMBUR</h2><div class="no">Nomor : ${no}</div>
  <p>Yang bertanda tangan di bawah ini:</p><table>${r('Nama',a.nama)}${r('Jabatan',a.jabatan)}${r('Departemen',a.dept)}</table>
  <p><b>Dengan ini memberikan perintah lembur kepada:</b></p><table>${r('Nama',m.nama)}${r('NIK',m.nik)}${r('Jabatan',m.jabatan)}${r('Departemen',m.dept)}</table>
- <p><b>Untuk melaksanakan pekerjaan lembur pada:</b></p><table>${r('Hari / Tanggal',hari(s.tgl)+', '+fd(s.tgl))}${r('Waktu',s.mulai+' - '+s.selesai)}${r('Jumlah Jam',fj(jam(s.mulai,s.selesai)))}${r('Lokasi Kerja',s.lokasi)}</table>
+ <p><b>Untuk melaksanakan pekerjaan lembur pada:</b></p><table>${r('Hari / Tanggal',hari(s.tgl)+', '+fd(s.tgl))}${r('Waktu',s.mulai+' - '+s.selesai)}${r('Jumlah Jam',fj(jam(s.mulai,s.selesai))+(jamKotor(s.mulai,s.selesai)>5?` (${fj(jamKotor(s.mulai,s.selesai))} dipotong istirahat)`:''))}${r('Lokasi Kerja',s.lokasi)}</table>
  <p><b>Alasan / Keperluan Lembur:</b></p><div class="alasan">${esc(s.alasan)}</div><div class="alasan"></div>
  <p style="margin-top:6mm">Demikian surat perintah lembur ini dibuat untuk dilaksanakan sebagaimana mestinya. Segala hak yang timbul atas pelaksanaan lembur akan diberikan sesuai dengan ketentuan perusahaan dan peraturan perundang-undangan yang berlaku.</p>
  <div style="text-align:right;margin-top:14mm;padding-right:12mm">Kolaka, ${fd(s.tgl)}</div>
@@ -139,7 +141,7 @@ function vRekap(){
 function printSel(){const ids=[...document.querySelectorAll('.sel:checked')].map(c=>c.value);const L=ids.length?ids.map(i=>D.spls.find(s=>s.id==i)):filtered().reverse();if(!L.length)return alert('Tidak ada SPL.');printList(L)}
 function printList(L){$('#pa').innerHTML=L.map(sheet).join('');setTimeout(()=>window.print(),100)}
 function delSpl(id){if(confirm('Hapus SPL ini?')){D.spls=D.spls.filter(s=>s.id!=id);save();render()}}
-function csv(){const L=filtered().reverse();const rows=[['No','Tanggal','Nama','NIK','Mulai','Selesai','Jam','Lokasi','Alasan','Atasan']].concat(L.map(s=>[s.no,s.tgl,mem(s.mid).nama,mem(s.mid).nik,s.mulai,s.selesai,jam(s.mulai,s.selesai),s.lokasi,s.alasan,app(s.aid).nama]));
+function csv(){const L=filtered().reverse();const rows=[['No','Tanggal','Nama','NIK','Mulai','Selesai','Jam kotor','Jam bersih','Lokasi','Alasan','Atasan']].concat(L.map(s=>[s.no,s.tgl,mem(s.mid).nama,mem(s.mid).nik,s.mulai,s.selesai,jamKotor(s.mulai,s.selesai),jam(s.mulai,s.selesai),s.lokasi,s.alasan,app(s.aid).nama]));
  dl('rekap-lembur.csv','\ufeff'+rows.map(r=>r.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv')}
 function dl(n,t,ty){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:ty}));a.download=n;a.click()}
 
@@ -168,7 +170,7 @@ function vBuat(){
  <label>Lokasi<input id="b_lok" placeholder="mis. Almelc"></label>
  <label>Atasan langsung<select id="b_a">${D.approvers.map(a=>`<option value="${a.id}" ${a.id==U.id?'selected':''}>${esc(a.nama)}</option>`).join('')}</select></label></div>
  <div class="row" style="margin-top:10px"><label style="flex:1;min-width:260px">Alasan / keperluan<input id="b_al" placeholder="mis. Training refresh SIP"></label></div>
- <p class="mu" style="margin:12px 0 4px">Pilih pekerja. Tiap orang mendapat satu lembar SPL.</p>
+ <p class="mu" style="margin:12px 0 0">Lembur lebih dari 5 jam dipotong istirahat 1 jam, tapi hasilnya tidak kurang dari 5 jam (5,5 dan 6 jam jadi 5 jam; 6,5 jam jadi 5,5 jam).</p><p class="mu" style="margin:12px 0 4px">Pilih pekerja. Tiap orang mendapat satu lembar SPL.</p>
  <div class="chk">${D.members.map(m=>`<label><input type="checkbox" class="bm" value="${m.id}">${esc(m.nama)} <span class="mu">${esc(m.nik)}</span></label>`).join('')}</div>
  <p class="mu" style="margin:10px 0 0">TTD atasan dibubuhkan oleh atasan yang bersangkutan (otomatis jika kamu sendiri atasannya). Pekerja menandatangani sendiri lewat menu “SPL saya”.</p>
  <div style="margin-top:10px"><button class="b" onclick="addSpl()">Simpan SPL</button></div></div>`}
