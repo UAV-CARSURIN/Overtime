@@ -61,11 +61,12 @@ canvas{border:1px dashed var(--bd);background:#fff;touch-action:none;cursor:cros
 <nav id="nav"></nav><div id="fs"></div><main id="main"></main>
 <div class="modal" id="mod"><div class="mbox" id="mbox"></div></div>
 <div id="pa"></div>
+<script src="config.js"></script>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let D={members:[],approvers:[],spls:[],seq:0},S=JSON.parse(JSON.stringify(D)),V=-1,net='',Q=Promise.resolve();
 const C=['members','approvers','spls'];
-const SB_URL='https://abxtnuuxditjsgnnpaih.supabase.co',SB_KEY='sb_publishable_2aSutsOGtIBluZFSfmwTsw_tmhF0qfu';
+const SB_URL=(window.SPL_CONFIG||{}).url||'ISI_URL',SB_KEY=(window.SPL_CONFIG||{}).key||'';
 const SB_OK=!SB_URL.startsWith('ISI_');
 let U=null,AUTH=null;try{U=JSON.parse(localStorage.getItem('spl_user')||'null');AUTH=JSON.parse(localStorage.getItem('spl_auth')||'null')}catch(e){}
 function setAuth(j){AUTH={access:j.access_token,refresh:j.refresh_token,exp:Math.floor(Date.now()/1000)+j.expires_in};localStorage.setItem('spl_auth',JSON.stringify(AUTH))}
@@ -102,7 +103,7 @@ function render(){
  if(U.k=='worker')tab='saya';else if(tab=='saya')tab='rekap';
  nav();$('#main').innerHTML={rekap:vRekap,buat:vBuat,anggota:vAnggota,atasan:vAtasan,saya:vSaya}[tab]()}
 function hdr(){const adm=U&&U.k=='admin';document.querySelectorAll('.adm').forEach(e=>e.style.display=adm?'':'none');
- $('#who').innerHTML=U?esc((adm?app(U.id):mem(U.id)).nama||'')+' <button class="b g" style="color:inherit;border-color:currentColor" onclick="logout()">Keluar</button>':''}
+ $('#who').innerHTML=U?esc((adm?app(U.id):mem(U.id)).nama||'')+(adm?' <button class="b g" style="color:inherit;border-color:currentColor" onclick="pwModal()">Ganti password</button>':'')+' <button class="b g" style="color:inherit;border-color:currentColor" onclick="logout()">Keluar</button>':''}
 
 /* ---------- LEMBAR ---------- */
 function sheet(s){
@@ -228,12 +229,27 @@ function vSaya(){const L=D.spls.filter(s=>s.mid==U.id).sort((a,b)=>b.tgl.localeC
  <div class="card" style="overflow:auto;padding:4px 8px">${L.length?`<table><tr><th>Tanggal</th><th>Waktu</th><th>Jam</th><th>Lokasi</th><th>Atasan</th><th>TTD</th><th></th></tr>
  ${L.map(s=>`<tr><td>${fd(s.tgl)}</td><td>${s.mulai}-${s.selesai}</td><td>${fj(jam(s.mulai,s.selesai))}</td><td>${esc(s.lokasi)}</td><td>${esc(app(s.aid).nama)}</td><td><span class="tag ${s.sa?'ok':'no'}">Atasan</span> <span class="tag ${s.sw?'ok':'no'}">Saya</span></td><td><button class="b g" onclick="preview('${s.id}')">${s.sw?'Preview':'Preview & TTD'}</button></td></tr>`).join('')}</table>`:'<p class="mu" style="padding:10px">Belum ada SPL untukmu.</p>'}</div>`}
 
+/* ---------- GANTI PASSWORD (atasan) ---------- */
+function pwModal(){$('#mbox').innerHTML=`<div class="mbar"><b>Ganti password</b></div>
+ <div style="display:flex;flex-direction:column;gap:10px;min-width:280px">
+ <label>Password lama<input type="password" id="pw0"></label>
+ <label>Password baru (minimal 8 karakter)<input type="password" id="pw1"></label>
+ <label>Ulangi password baru<input type="password" id="pw2" onkeydown="if(event.key=='Enter')doPw()"></label></div>
+ <div class="mbar" style="margin-top:12px"><button class="b" onclick="doPw()">Simpan password</button><button class="b g" onclick="closeM()">Batal</button></div>`;$('#mod').classList.add('on')}
+async function doPw(){const a=$('#pw0').value,b=$('#pw1').value,c=$('#pw2').value;
+ if(b.length<8)return alert('Password baru minimal 8 karakter.');if(b!==c)return alert('Ulangan password baru tidak sama.');if(b===a)return alert('Password baru harus berbeda dari yang lama.');
+ try{const r=await fetch(SB_URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SB_KEY,'content-type':'application/json'},body:JSON.stringify({email:app(U.id).email,password:a})});
+  if(!r.ok)return alert('Password lama salah.');const j=await r.json();setAuth(j);
+  const u=await fetch(SB_URL+'/auth/v1/user',{method:'PUT',headers:{apikey:SB_KEY,Authorization:'Bearer '+j.access_token,'content-type':'application/json'},body:JSON.stringify({password:b})});
+  if(!u.ok){const e=await u.json().catch(()=>({}));return alert('Gagal mengganti password: '+(e.msg||e.message||e.error_description||u.status))}
+  closeM();alert('Password berhasil diganti. Pakai password baru saat masuk berikutnya.')}catch(e){alert('Tidak bisa terhubung ke internet.')}}
+
 /* ---------- CADANGAN ---------- */
 function backup(){dl('cadangan-spl-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(D),'application/json')}
 function restore(i){const f=i.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const x=JSON.parse(r.result);if(!x.members||!x.spls)throw 0;if(!confirm('Data saat ini akan diganti dengan isi cadangan. Lanjutkan?'))return;D=x;save();render()}catch(e){alert('File cadangan tidak valid.')}};r.readAsText(f);i.value=''}
 /* ---------- SINKRONISASI SERVER ---------- */
 function fsUI(){const el=$('#fs');if(!el)return;
- el.innerHTML=net=='cfg'?'<div class="card" style="margin:12px 22px 0;border-color:var(--bad)"><b>Aplikasi belum disambungkan ke Supabase.</b> Isi SB_URL dan SB_KEY di bagian atas script pada file index.html.</div>':net=='err'?'<div class="card" style="margin:12px 22px 0;border-color:var(--bad)"><b>Tidak terhubung ke database online.</b> Perubahan yang baru dibuat akan dikirim otomatis begitu server terjangkau lagi. Jangan tutup halaman ini dulu.</div>':net=='ok'?'<div class="mu" style="margin:8px 22px 0;font-size:12px">Terhubung, data tersinkron otomatis</div>':''}
+ el.innerHTML=net=='cfg'?'<div class="card" style="margin:12px 22px 0;border-color:var(--bad)"><b>Aplikasi belum disambungkan ke Supabase.</b> Isi url dan key di file config.js.</div>':net=='err'?'<div class="card" style="margin:12px 22px 0;border-color:var(--bad)"><b>Tidak terhubung ke database online.</b> Perubahan yang baru dibuat akan dikirim otomatis begitu server terjangkau lagi. Jangan tutup halaman ini dulu.</div>':net=='ok'?'<div class="mu" style="margin:8px 22px 0;font-size:12px">Terhubung, data tersinkron otomatis</div>':''}
 function tick(){Q=Q.then(async()=>{const ch=await poll();if(ch&&!busyUI())render();else fsUI()})}
 Q=Q.then(async()=>{await poll();render()});setInterval(tick,3000);
 </script></body></html>
